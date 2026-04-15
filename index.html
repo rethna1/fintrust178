@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FinTrust SIP Withdrawal Impact Tool</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{
+  font-family: Arial;
+  background:#f4f6f9;
+  padding:15px;
+  margin:0;
+}
+
+h2{text-align:center;}
+
+.card{
+  background:#fff;
+  padding:15px;
+  border-radius:8px;
+  margin-bottom:15px;
+  box-shadow:0 2px 6px rgba(0,0,0,0.1);
+}
+
+label{
+  font-weight:bold;
+  display:block;
+  margin-top:10px;
+}
+
+/* ✅ FIXED ZOOM + BORDER ISSUE */
+input{
+  width:100%;
+  height:48px;
+  padding:10px;
+  margin-top:5px;
+  border-radius:8px;
+  border:2px solid #ccc;
+  box-sizing:border-box;
+  font-size:16px; /* IMPORTANT for iOS zoom fix */
+  -webkit-appearance:none;
+  appearance:none;
+  background:#fff;
+}
+
+input:focus{
+  border-color:#0aa06e;
+  outline:none;
+}
+
+/* remove spinner */
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button{
+  -webkit-appearance:none;
+  margin:0;
+}
+
+button{
+  width:100%;
+  padding:12px;
+  margin-top:10px;
+  border:none;
+  border-radius:6px;
+  font-weight:bold;
+}
+
+.calc{background:#0a7cff;color:#fff;}
+.share{background:#25D366;color:#fff;}
+
+.result{
+  background:#eef5ff;
+  padding:15px;
+  border-radius:8px;
+}
+
+.table-wrap{
+  overflow-x:auto;
+  margin-top:15px;
+}
+
+table{
+  min-width:700px;
+  border-collapse:collapse;
+}
+
+th,td{
+  border:1px solid #ddd;
+  padding:8px;
+  text-align:center;
+}
+
+th{
+  background:#0a7cff;
+  color:#fff;
+}
+</style>
+</head>
+
+<body>
+
+<h2>📊 SIP Withdrawal Impact Calculator</h2>
+
+<div class="card">
+
+<label>Monthly SIP (₹)</label>
+<input type="number" id="sip" value="10000">
+
+<label>Return (%)</label>
+<input type="number" id="rate" value="12">
+
+<label>Investment Years</label>
+<input type="number" id="years" value="15">
+
+<label>Withdrawal 1 (Year,Amount)</label>
+<input type="text" id="w1" placeholder="Example: 5,200000">
+
+<label>Withdrawal 2 (Year,Amount)</label>
+<input type="text" id="w2" placeholder="Optional">
+
+<button class="calc" onclick="calculate()">Calculate</button>
+<button class="share" onclick="share()">Share WhatsApp</button>
+
+</div>
+
+<div class="result" id="result"></div>
+
+<canvas id="chart"></canvas>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Year</th>
+<th>Without Withdrawal</th>
+<th>With Withdrawal</th>
+<th>Impact</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+</div>
+
+<script>
+
+let summaryText="";
+let chart;
+
+function format(n){
+  return "₹ " + Math.round(n).toLocaleString("en-IN");
+}
+
+function calculate(){
+
+let sip = +document.getElementById("sip").value;
+let rate = +document.getElementById("rate").value/100/12;
+let years = +document.getElementById("years").value;
+
+let w1 = document.getElementById("w1").value.split(",");
+let w2 = document.getElementById("w2").value.split(",");
+
+let withdrawals = [];
+
+if(w1.length==2) withdrawals.push({year:+w1[0], amt:+w1[1]});
+if(w2.length==2) withdrawals.push({year:+w2[0], amt:+w2[1]});
+
+let valNo = 0;
+let valWith = 0;
+
+let table="";
+let labels=[];
+let dataNo=[];
+let dataWith=[];
+
+for(let y=1;y<=years;y++){
+
+  for(let m=1;m<=12;m++){
+    valNo = (valNo + sip)*(1+rate);
+    valWith = (valWith + sip)*(1+rate);
+  }
+
+  withdrawals.forEach(w=>{
+    if(w.year==y){
+      valWith -= w.amt;
+    }
+  });
+
+  let impact = valNo - valWith;
+
+  table += `<tr>
+  <td>${y}</td>
+  <td>${format(valNo)}</td>
+  <td>${format(valWith)}</td>
+  <td style="color:red;">${format(impact)}</td>
+  </tr>`;
+
+  labels.push("Y"+y);
+  dataNo.push(valNo);
+  dataWith.push(valWith);
+}
+
+document.getElementById("table").innerHTML = table;
+
+let gap = valNo - valWith;
+
+document.getElementById("result").innerHTML=
+
+"<b>📈 Without Withdrawal</b><br>"+format(valNo)+"<br><br>"+
+
+"<b>📉 With Withdrawal</b><br>"+format(valWith)+"<br><br>"+
+
+"<b>🎯 Wealth Loss Due to Withdrawal</b><br>"+format(gap);
+
+/* CHART */
+if(chart) chart.destroy();
+
+chart = new Chart(document.getElementById("chart"),{
+  type:"line",
+  data:{
+    labels:labels,
+    datasets:[
+      {label:"No Withdrawal", data:dataNo, borderWidth:2},
+      {label:"With Withdrawal", data:dataWith, borderWidth:2}
+    ]
+  }
+});
+
+/* ✅ WHATSAPP FIX (NO ₹ ISSUE) */
+
+/******** WHATSAPP SUMMARY (WITH WITHDRAWAL DETAILS) ********/
+
+let withdrawalText = "";
+
+withdrawals.forEach((w,i)=>{
+  withdrawalText += 
+  "Withdrawal "+(i+1)+": Rs "+w.amt.toLocaleString("en-IN")+
+  " at Year "+w.year+"\n";
+});
+
+summaryText=
+"📊 FinTrust SIP Withdrawal Impact\n\n"+
+
+"Monthly SIP: Rs "+sip.toLocaleString("en-IN")+"\n"+
+"Return: "+(rate*12*100).toFixed(2)+"%\n"+
+"Period: "+years+" Years\n\n"+
+
+(withdrawalText ? withdrawalText+"\n" : "")+
+
+"Without Withdrawal: Rs "+Math.round(valNo).toLocaleString("en-IN")+"\n"+
+"With Withdrawal: Rs "+Math.round(valWith).toLocaleString("en-IN")+"\n\n"+
+
+"Loss Due to Withdrawal: Rs "+Math.round(gap).toLocaleString("en-IN")+"\n\n"+
+
+"💡 Early withdrawal destroys compounding!\n"+
+"📞 FinTrust\n8590858767";
+
+}
+
+function share(){
+if(!summaryText){
+alert("Calculate first");
+return;
+}
+window.open("https://wa.me/?text="+encodeURIComponent(summaryText),'_blank');
+}
+
+</script>
+
+</body>
+</html>
